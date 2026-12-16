@@ -52,7 +52,7 @@ enum Launcher {
         #!/bin/bash
         # Written by Claude Switch: opens Claude Code as "\(profile.name)".
         printf '\\033]0;Claude Code · %s\\007' \(shellQuote(profile.name))
-        export CLAUDE_CONFIG_DIR=\(shellQuote(profile.codeDir))
+        \(configLine(for: profile.codeDir))
         cd "$HOME"
         # A login shell, so PATH includes wherever claude is installed.
         "${SHELL:-/bin/zsh}" -l -c claude
@@ -89,6 +89,17 @@ enum Launcher {
         guard let error else { return }
         let message = error.localizedDescription
         Task { @MainActor in showError(Failure(message: message)) }
+    }
+
+    /// Claude Code keeps the sign-in for its default folder (~/.claude)
+    /// separate from any folder set with CLAUDE_CONFIG_DIR, even if that's
+    /// ~/.claude itself. So for the default folder, leave the variable unset.
+    private static func configLine(for codeDir: String) -> String {
+        let defaultDir = ProfileStore.home + "/.claude"
+        if (codeDir as NSString).standardizingPath == defaultDir {
+            return "unset CLAUDE_CONFIG_DIR"
+        }
+        return "export CLAUDE_CONFIG_DIR=\(shellQuote(codeDir))"
     }
 
     private static func shellQuote(_ s: String) -> String {

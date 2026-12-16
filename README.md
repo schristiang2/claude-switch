@@ -42,6 +42,8 @@ Each profile is a pair of folders: one for Claude Code and one for Claude Deskto
 
 Profiles are saved in `~/.config/claude-switch/profiles.tsv`.
 
+Ideas, feature requests and pull requests are welcome. I'd love for this to grow with the open source community. Open an issue to suggest something. 
+
 ## License
 
 MIT
