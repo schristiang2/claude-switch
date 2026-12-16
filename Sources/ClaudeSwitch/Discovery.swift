@@ -32,7 +32,7 @@ struct FoundProfile: Identifiable {
 
 enum Discovery {
     private static let fm = FileManager.default
-    private static let home = fm.homeDirectoryForCurrentUser.path
+    private static let home = ProfileStore.home
 
     /// Files that show a folder really is a Claude Code config folder.
     private static let codeMarkers = [
@@ -143,8 +143,8 @@ enum Discovery {
     private static func codeKey(_ path: String) -> String {
         let name = (path as NSString).lastPathComponent
         if name == ".claude" { return "" }
-        if name.hasPrefix(".claude-") { return normalize(String(name.dropFirst(8))) }
-        return normalize(name.hasPrefix(".") ? String(name.dropFirst()) : name)
+        if name.hasPrefix(".claude-") { return String(name.dropFirst(8)).slug }
+        return (name.hasPrefix(".") ? String(name.dropFirst()) : name).slug
     }
 
     // MARK: Claude Desktop
@@ -157,7 +157,7 @@ enum Discovery {
             .filter { isDirectory($0) && contains($0, anyOf: desktopMarkers) }
             .map { path in
                 let name = (path as NSString).lastPathComponent
-                let key = name == "Claude" ? "" : normalize(String(name.dropFirst(7)))
+                let key = name == "Claude" ? "" : String(name.dropFirst(7)).slug
                 return (key: key, path: path)
             }
             .sorted { $0.key < $1.key }
@@ -169,11 +169,6 @@ enum Discovery {
         if key.isEmpty { return "Default" }
         return key.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }
             .joined(separator: " ")
-    }
-
-    /// Lowercase, with spaces/underscores as dashes, for matching names.
-    private static func normalize(_ s: String) -> String {
-        s.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
     }
 
     private static func standard(_ path: String) -> String {
@@ -269,14 +264,7 @@ private struct FoundRow: View {
                 .toggleStyle(.checkbox)
                 .padding(.top, 6)
 
-            Circle()
-                .fill(item.tint.gradient)
-                .frame(width: 28, height: 28)
-                .overlay(
-                    Text(item.name.prefix(1).uppercased())
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                )
+            ProfileAvatar(name: item.name, tint: item.tint, size: 28)
 
             VStack(alignment: .leading, spacing: 3) {
                 TextField("Name", text: $item.name)
@@ -314,8 +302,7 @@ private struct FoundRow: View {
 }
 
 @MainActor
-final class DiscoveryWindowController {
-    private var window: NSWindow?
+final class DiscoveryWindowController: OnDemandWindowController {
     private let store: ProfileStore
 
     init(store: ProfileStore) {
@@ -328,19 +315,19 @@ final class DiscoveryWindowController {
         let found = Discovery.search(excluding: store.profiles)
         if found.isEmpty && onlyIfFound { return }
 
-        window?.close()
-        let view = DiscoveryView(found: found) { [weak self] profiles in
+        let controller = NSHostingController(rootView: DiscoveryView(found: found) { [weak self] profiles in
             self?.store.profiles.append(contentsOf: profiles)
         } onClose: { [weak self] in
             self?.window?.close()
+        })
+        // Already open: show the fresh results in the same window.
+        window?.contentViewController = controller
+        present {
+            let window = NSWindow(contentViewController: controller)
+            window.title = "Find Claude Profiles"
+            window.styleMask = [.titled, .closable]
+            window.center()
+            return window
         }
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-        window.title = "Find Claude Profiles"
-        window.styleMask = [.titled, .closable]
-        window.isReleasedWhenClosed = false
-        window.center()
-        self.window = window
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
     }
 }

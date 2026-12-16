@@ -77,7 +77,8 @@ final class ProfileStore {
     let terminals: [TerminalApp]
 
     // Open at login, through macOS login items (see LoginItem).
-    var loginState = LoginItem.state
+    // Read when Settings opens, not at launch.
+    var loginState = LoginItem.State.off
     var loginError: String?
     var saveError: String?
 
@@ -165,10 +166,8 @@ final class ProfileStore {
     /// ~/Library/Application Support/Claude-<Name>.
     static func defaultFolders(for name: String) -> (code: String, desktop: String) {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let slug = trimmed.lowercased()
-            .map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
         let desktopName = trimmed.replacingOccurrences(of: "/", with: "-")
-        return (home + "/.claude-\(slug)", home + "/Library/Application Support/Claude-\(desktopName)")
+        return (home + "/.claude-\(trimmed.slug)", home + "/Library/Application Support/Claude-\(desktopName)")
     }
 
     // MARK: Open at login
@@ -185,6 +184,14 @@ final class ProfileStore {
 
     func refreshLoginState() {
         loginState = LoginItem.state
+    }
+}
+
+extension String {
+    /// Lowercase, with anything but letters and numbers as dashes:
+    /// "Side Project" → "side-project".
+    var slug: String {
+        lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
     }
 }
 
@@ -210,14 +217,29 @@ extension Color {
 enum AppIcon {
     static let claudeBundleID = "com.anthropic.claudefordesktop"
 
+    // Looked up once and reused, instead of on every redraw. Cleared when
+    // the panel or Settings opens, so newly installed apps still show up.
+    private static var urls: [String: URL?] = [:]
+    private static var images: [String: NSImage?] = [:]
+
     static func url(for bundleID: String) -> URL? {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        if let cached = urls[bundleID] { return cached }
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        urls[bundleID] = url
+        return url
     }
 
     /// The icon of an installed app, read from the app itself so the repo
     /// never ships anyone else's artwork.
     static func image(for bundleID: String) -> NSImage? {
-        guard let url = url(for: bundleID) else { return nil }
-        return NSWorkspace.shared.icon(forFile: url.path)
+        if let cached = images[bundleID] { return cached }
+        let image = url(for: bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
+        images[bundleID] = image
+        return image
+    }
+
+    static func clearCache() {
+        urls.removeAll()
+        images.removeAll()
     }
 }

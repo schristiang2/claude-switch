@@ -9,26 +9,18 @@ import SwiftUI
 @MainActor
 final class StatusBarController: NSObject {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let panel: FloatingPanel
-    private let hosting: NSHostingView<AnyView>
+    private let store: ProfileStore
+    private let openSettings: () -> Void
+    /// Built on first click, then kept for instant reopening.
+    private var panel: FloatingPanel?
+    private var hosting: NSHostingView<MenuPanel>?
     private var clickMonitor: Any?
     private var keyMonitor: Any?
 
     init(store: ProfileStore, openSettings: @escaping () -> Void) {
-        hosting = NSHostingView(rootView: AnyView(EmptyView()))
-        panel = FloatingPanel()
+        self.store = store
+        self.openSettings = openSettings
         super.init()
-
-        hosting.rootView = AnyView(
-            MenuPanel(openSettings: { [weak self] in
-                self?.close()
-                openSettings()
-            }, dismiss: { [weak self] in
-                self?.close()
-            })
-            .environment(store)
-        )
-        panel.contentView = hosting
 
         if let button = statusItem.button {
             let image = NSImage(
@@ -43,11 +35,29 @@ final class StatusBarController: NSObject {
     }
 
     @objc private func toggle() {
-        panel.isVisible ? close() : show()
+        (panel?.isVisible ?? false) ? close() : show()
+    }
+
+    private func makePanel() -> (FloatingPanel, NSHostingView<MenuPanel>) {
+        let openSettings = openSettings
+        let hosting = NSHostingView(rootView: MenuPanel(
+            store: store,
+            openSettings: { [weak self] in
+                self?.close()
+                openSettings()
+            },
+            dismiss: { [weak self] in self?.close() }
+        ))
+        let panel = FloatingPanel()
+        panel.contentView = hosting
+        return (panel, hosting)
     }
 
     private func show() {
         guard let button = statusItem.button, let buttonWindow = button.window else { return }
+        if panel == nil { (panel, hosting) = makePanel() }
+        guard let panel, let hosting else { return }
+        AppIcon.clearCache() // notice apps installed or removed since last time
 
         let size = hosting.fittingSize
         let buttonFrame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
@@ -72,14 +82,14 @@ final class StatusBarController: NSObject {
     }
 
     func close() {
-        guard panel.isVisible else { return }
+        guard let panel, panel.isVisible else { return }
         stopMonitoring()
         statusItem.button?.highlight(false)
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.1
             panel.animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            Task { @MainActor in self?.panel.orderOut(nil) }
+        } completionHandler: { [weak panel] in
+            Task { @MainActor in panel?.orderOut(nil) }
         }
     }
 
@@ -115,7 +125,7 @@ final class FloatingPanel: NSPanel {
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: false
+            defer: true
         )
         isOpaque = false
         backgroundColor = .clear
@@ -129,12 +139,42 @@ final class FloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// A window that's built when shown and freed from memory when closed.
+@MainActor
+class OnDemandWindowController: NSObject, NSWindowDelegate {
+    private(set) var window: NSWindow?
+
+    func present(_ makeWindow: () -> NSWindow) {
+        if window == nil {
+            let window = makeWindow()
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            self.window = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        willClose()
+        // Let AppKit finish closing before the window is released, and keep
+        // it if it was shown again in the meantime.
+        let closing = notification.object as? NSWindow
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let closing, self.window === closing, !closing.isVisible else { return }
+            self.window = nil
+        }
+    }
+
+    func willClose() {}
+}
+
 /// The settings window, opened from "Open Claude Switch".
 @MainActor
-final class SettingsWindowController {
-    private var window: NSWindow?
+final class SettingsWindowController: OnDemandWindowController {
     private let store: ProfileStore
     private let searchAgain: () -> Void
+    private static let positionKey = "settingsWindowTopLeft"
 
     init(store: ProfileStore, searchAgain: @escaping () -> Void) {
         self.store = store
@@ -142,17 +182,29 @@ final class SettingsWindowController {
     }
 
     func show() {
-        if window == nil {
-            let controller = NSHostingController(
-                rootView: SettingsView(searchAgain: searchAgain).environment(store))
-            let window = NSWindow(contentViewController: controller)
+        store.refreshLoginState()
+        AppIcon.clearCache()
+        present {
+            let window = NSWindow(contentViewController: NSHostingController(
+                rootView: SettingsView(searchAgain: searchAgain).environment(store)))
             window.title = "Claude Switch"
             window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
+            // Reopen where it was last closed, or centered the first time.
             window.center()
-            self.window = window
+            if let saved = UserDefaults.standard.string(forKey: Self.positionKey) {
+                window.setFrameTopLeftPoint(NSPointFromString(saved))
+                // Back to center if that spot is off every screen now.
+                if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(window.frame) }) {
+                    window.center()
+                }
+            }
+            return window
         }
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+    }
+
+    override func willClose() {
+        guard let frame = window?.frame else { return }
+        let topLeft = NSPoint(x: frame.minX, y: frame.maxY)
+        UserDefaults.standard.set(NSStringFromPoint(topLeft), forKey: Self.positionKey)
     }
 }

@@ -5,6 +5,7 @@
 // Usage: swift scripts/make-icon.swift
 
 import AppKit
+import zlib
 
 let root = URL(fileURLWithPath: CommandLine.arguments[0])
     .deletingLastPathComponent().deletingLastPathComponent()
@@ -81,10 +82,71 @@ func drawIcon(size: Int) -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 
+/// Re-deflates a PNG's image data at maximum compression. AppKit writes
+/// PNGs with weak settings; this keeps every pixel and roughly halves the size.
+func recompress(_ png: Data) -> Data {
+    let bytes = [UInt8](png)
+    func u32(_ i: Int) -> Int { Int(bytes[i]) << 24 | Int(bytes[i+1]) << 16 | Int(bytes[i+2]) << 8 | Int(bytes[i+3]) }
+
+    // Split into chunks; collect the compressed image data.
+    var chunks: [(type: String, data: [UInt8])] = []
+    var idat: [UInt8] = []
+    var i = 8
+    while i + 8 <= bytes.count {
+        let length = u32(i)
+        let type = String(bytes: bytes[(i+4)..<(i+8)], encoding: .ascii) ?? ""
+        let data = Array(bytes[(i+8)..<(i+8+length)])
+        if type == "IDAT" { idat += data } else { chunks.append((type, data)) }
+        i += 12 + length
+    }
+
+    // Inflate.
+    var raw: [UInt8] = []
+    var stream = z_stream()
+    guard inflateInit_(&stream, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return png }
+    var buffer = [UInt8](repeating: 0, count: 1 << 16)
+    idat.withUnsafeMutableBufferPointer { input in
+        stream.next_in = input.baseAddress
+        stream.avail_in = uInt(input.count)
+        var status: Int32 = Z_OK
+        repeat {
+            buffer.withUnsafeMutableBufferPointer { out in
+                stream.next_out = out.baseAddress
+                stream.avail_out = uInt(out.count)
+                status = inflate(&stream, Z_NO_FLUSH)
+                raw += out[0..<(out.count - Int(stream.avail_out))]
+            }
+        } while status == Z_OK
+    }
+    inflateEnd(&stream)
+
+    // Deflate at level 9.
+    var bound = compressBound(uLong(raw.count))
+    var packed = [UInt8](repeating: 0, count: Int(bound))
+    guard compress2(&packed, &bound, raw, uLong(raw.count), 9) == Z_OK else { return png }
+    packed.removeSubrange(Int(bound)...)
+    guard packed.count < idat.count else { return png }
+
+    // Reassemble: IDAT goes right before IEND.
+    var out = Array(bytes[0..<8])
+    func append(_ type: String, _ data: [UInt8]) {
+        let typeBytes = Array(type.utf8)
+        withUnsafeBytes(of: UInt32(data.count).bigEndian) { out += $0 }
+        out += typeBytes + data
+        let crc = crc32(crc32(0, typeBytes, uInt(typeBytes.count)), data, uInt(data.count))
+        withUnsafeBytes(of: UInt32(crc).bigEndian) { out += $0 }
+    }
+    for chunk in chunks {
+        if chunk.type == "IEND" { append("IDAT", packed) }
+        append(chunk.type, chunk.data)
+    }
+    return Data(out)
+}
+
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 for base in [16, 32, 128, 256, 512] {
-    try drawIcon(size: base).write(to: iconset.appendingPathComponent("icon_\(base)x\(base).png"))
-    try drawIcon(size: base * 2).write(to: iconset.appendingPathComponent("icon_\(base)x\(base)@2x.png"))
+    try recompress(drawIcon(size: base)).write(to: iconset.appendingPathComponent("icon_\(base)x\(base).png"))
+    try recompress(drawIcon(size: base * 2)).write(to: iconset.appendingPathComponent("icon_\(base)x\(base)@2x.png"))
 }
 try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
 
@@ -93,8 +155,28 @@ iconutil.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
 iconutil.arguments = ["-c", "icns", iconset.path, "-o", output.path]
 try iconutil.run()
 iconutil.waitUntilExit()
-try? FileManager.default.copyItem(
-    at: iconset.appendingPathComponent("icon_512x512@2x.png"),
-    to: root.appendingPathComponent("Resources/AppIcon-preview.png")
-)
-print(iconutil.terminationStatus == 0 ? "wrote \(output.path)" : "iconutil failed")
+guard iconutil.terminationStatus == 0 else { print("iconutil failed"); exit(1) }
+
+// iconutil re-encodes the PNGs with weak compression, so recompress each
+// PNG inside the finished .icns. (Entries: 4-byte type, 4-byte length.)
+let icns = [UInt8](try Data(contentsOf: output))
+var entries: [UInt8] = []
+var offset = 8
+while offset + 8 <= icns.count {
+    let length = Int(icns[offset+4]) << 24 | Int(icns[offset+5]) << 16
+        | Int(icns[offset+6]) << 8 | Int(icns[offset+7])
+    var payload = Data(icns[(offset+8)..<(offset+length)])
+    if payload.starts(with: [0x89, 0x50, 0x4E, 0x47]) { payload = recompress(payload) }
+    entries += icns[offset..<(offset+4)]
+    withUnsafeBytes(of: UInt32(payload.count + 8).bigEndian) { entries += $0 }
+    entries += payload
+    offset += length
+}
+var file: [UInt8] = Array("icns".utf8)
+withUnsafeBytes(of: UInt32(entries.count + 8).bigEndian) { file += $0 }
+try Data(file + entries).write(to: output)
+
+let preview = root.appendingPathComponent("Resources/AppIcon-preview.png")
+try? FileManager.default.removeItem(at: preview)
+try FileManager.default.copyItem(at: iconset.appendingPathComponent("icon_512x512@2x.png"), to: preview)
+print("wrote \(output.path)")

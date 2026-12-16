@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The small settings window opened by "Open Claude Switch".
 struct SettingsView: View {
-    var searchAgain: () -> Void = {}
+    let searchAgain: () -> Void
     @Environment(ProfileStore.self) private var store
     @State private var editing: Profile?
     @State private var dragging: Profile?

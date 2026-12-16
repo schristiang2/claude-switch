@@ -93,15 +93,26 @@ struct ModuleRowButtonStyle: ButtonStyle {
 
 /// A profile's colored initial, like an account avatar.
 struct ProfileAvatar: View {
-    let profile: Profile
+    let name: String
+    let tint: Color
     var size: CGFloat = 30
+
+    init(name: String, tint: Color, size: CGFloat = 30) {
+        self.name = name
+        self.tint = tint
+        self.size = size
+    }
+
+    init(profile: Profile, size: CGFloat = 30) {
+        self.init(name: profile.name, tint: profile.tint, size: size)
+    }
 
     var body: some View {
         Circle()
-            .fill(profile.tint.gradient)
+            .fill(tint.gradient)
             .frame(width: size, height: size)
             .overlay(
-                Text(profile.name.prefix(1).uppercased())
+                Text(name.prefix(1).uppercased())
                     .font(.system(size: size * 0.45, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
             )

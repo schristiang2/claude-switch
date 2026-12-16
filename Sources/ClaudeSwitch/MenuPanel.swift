@@ -2,10 +2,10 @@ import SwiftUI
 
 /// The panel that drops down from the menu bar icon.
 struct MenuPanel: View {
-    var openSettings: () -> Void = {}
+    let store: ProfileStore
+    let openSettings: () -> Void
     /// Closes the panel (after opening Claude).
-    var dismiss: () -> Void = {}
-    @Environment(ProfileStore.self) private var store
+    let dismiss: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {

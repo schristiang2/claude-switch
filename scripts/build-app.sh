@@ -4,14 +4,21 @@
 set -e
 cd "$(dirname "$0")/.."
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/ClaudeSwitch"
+# Optimized for size; this app is too small for speed to matter.
+FLAGS=(-c release -Xswiftc -Osize)
+swift build "${FLAGS[@]}"
+BIN="$(swift build "${FLAGS[@]}" --show-bin-path)/ClaudeSwitch"
 APP="dist/Claude Switch.app"
 VERSION="${VERSION:-0.1.0}"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/ClaudeSwitch"
+# Remove debugging information (about 60% of the file). The full symbols are
+# kept next to the app as a .dSYM, for reading crash reports.
+strip -x "$APP/Contents/MacOS/ClaudeSwitch"
+rm -rf "dist/ClaudeSwitch.dSYM"
+[ -d "$BIN.dSYM" ] && cp -R "$BIN.dSYM" "dist/ClaudeSwitch.dSYM"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST

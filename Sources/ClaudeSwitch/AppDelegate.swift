@@ -12,20 +12,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         NSApp.mainMenu = Self.makeMainMenu()
 
-        // `ClaudeSwitch --find-profiles`: print what the search finds and quit.
-        if CommandLine.arguments.contains("--find-profiles") {
-            for (label, existing) in [("all", [Profile]()), ("new", store.profiles)] {
-                print("[\(label)]")
-                for f in Discovery.search(excluding: existing) {
-                    print("  \(f.name) (\(f.color.rawValue))  code: \(f.codeDir ?? "-")  desktop: \(f.desktopDir ?? "-")")
-                }
-            }
-            exit(0)
-        }
-        if CommandLine.arguments.contains("--snapshot") {
-            Snapshot.renderAndExit()
-            return
-        }
         let discovery = DiscoveryWindowController(store: store)
         self.discovery = discovery
         let settings = SettingsWindowController(store: store) { discovery.searchAndShow() }

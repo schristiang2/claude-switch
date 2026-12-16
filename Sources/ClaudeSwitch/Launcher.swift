@@ -25,23 +25,28 @@ enum Launcher {
             throw Failure(message: "The selected terminal app isn't installed.")
         }
 
+        let config = NSWorkspace.OpenConfiguration()
         switch terminalID {
         case "com.mitchellh.ghostty", "org.alacritty":
-            try run("/usr/bin/open", ["-na", appURL.path, "--args", "-e", "/bin/bash", script.path])
+            // A new instance whose window runs the script.
+            config.createsNewApplicationInstance = true
+            config.arguments = ["-e", "/bin/bash", script.path]
+            NSWorkspace.shared.openApplication(at: appURL, configuration: config, completionHandler: reportFailure)
         case "net.kovidgoyal.kitty":
-            try run("/usr/bin/open", ["-na", appURL.path, "--args", "/bin/bash", script.path])
+            config.createsNewApplicationInstance = true
+            config.arguments = ["/bin/bash", script.path]
+            NSWorkspace.shared.openApplication(at: appURL, configuration: config, completionHandler: reportFailure)
         default:
             // Terminal, iTerm and Warp run a .command file in a new window.
-            try run("/usr/bin/open", ["-a", appURL.path, script.path])
+            NSWorkspace.shared.open([script], withApplicationAt: appURL, configuration: config,
+                                    completionHandler: reportFailure)
         }
     }
 
     private static func writeScript(for profile: Profile) throws -> URL {
         let dir = ProfileStore.configDir.appendingPathComponent("launch")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let safeName = profile.name.lowercased()
-            .map { $0.isLetter || $0.isNumber ? $0 : "-" }
-        let url = dir.appendingPathComponent("claude-\(String(safeName)).command")
+        let url = dir.appendingPathComponent("claude-\(profile.name.slug).command")
 
         let script = """
         #!/bin/bash
@@ -71,23 +76,19 @@ enum Launcher {
             atPath: profile.desktopDir, withIntermediateDirectories: true)
         // Always pass the folder, even for the default one, so the right
         // account opens when another profile's Claude is already running.
-        try run("/usr/bin/open", ["-n", "-a", appURL.path, "--args", "--user-data-dir=\(profile.desktopDir)"])
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        config.arguments = ["--user-data-dir=\(profile.desktopDir)"]
+        NSWorkspace.shared.openApplication(at: appURL, configuration: config, completionHandler: reportFailure)
     }
 
     // MARK: Helpers
 
-    private static func run(_ tool: String, _ args: [String]) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = args
-        let errPipe = Pipe()
-        process.standardError = errPipe
-        try process.run()
-        process.waitUntilExit()
-        if process.terminationStatus != 0 {
-            let err = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            throw Failure(message: err.isEmpty ? "Couldn't open the app." : err)
-        }
+    /// Opening happens in the background; show an alert only if it fails.
+    private nonisolated static let reportFailure: @Sendable (NSRunningApplication?, Error?) -> Void = { _, error in
+        guard let error else { return }
+        let message = error.localizedDescription
+        Task { @MainActor in showError(Failure(message: message)) }
     }
 
     private static func shellQuote(_ s: String) -> String {
