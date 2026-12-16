@@ -26,15 +26,19 @@ enum Launcher {
         }
 
         let config = NSWorkspace.OpenConfiguration()
+        // Hand terminals a command, not the script's path: macOS passes file
+        // paths in an app's arguments to it as files to open, which made
+        // Ghostty ask "Allow Ghostty to execute …?" on every click.
+        let command = ["/bin/bash", "-c", "exec /bin/bash \(shellQuote(script.path))"]
         switch terminalID {
         case "com.mitchellh.ghostty", "org.alacritty":
             // A new instance whose window runs the script.
             config.createsNewApplicationInstance = true
-            config.arguments = ["-e", "/bin/bash", script.path]
+            config.arguments = ["-e"] + command
             NSWorkspace.shared.openApplication(at: appURL, configuration: config, completionHandler: reportFailure)
         case "net.kovidgoyal.kitty":
             config.createsNewApplicationInstance = true
-            config.arguments = ["/bin/bash", script.path]
+            config.arguments = command
             NSWorkspace.shared.openApplication(at: appURL, configuration: config, completionHandler: reportFailure)
         default:
             // Terminal, iTerm and Warp run a .command file in a new window.
