@@ -2,7 +2,9 @@
 
 A menu bar tool for switching between Claude accounts on macOS.
 
-Keep separate profiles, like Work and Personal, and open Claude Code or Claude Desktop as either one with a single click.
+It's mainly a way to open and switch between separate Claude app windows, each signed in to its own account. It also works for Claude Code.
+
+Keep separate profiles, like Work and Personal, and open either one with a single click.
 
 Free and open source. Not affiliated with Anthropic.
 
