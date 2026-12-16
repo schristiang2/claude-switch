@@ -2,7 +2,7 @@
 
 A menu bar tool for switching between Claude accounts on macOS.
 
-It's mainly a way to open and switch between separate Claude app windows, each signed in to its own account. It also works for Claude Code.
+Claude Switch provides a visual way to open and switch between separate Claude app windows, each signed in to its own account. It also works with Claude Code in the terminal.
 
 Keep separate profiles, like Work and Personal, and open either one with a single click.
 
@@ -33,20 +33,6 @@ If you download a ready-made copy of the app instead, macOS may say it can't ver
 
 Click **Open Claude Switch** to add profiles, pick your terminal app, or turn on open at login.
 
-## Command line (optional)
-
-`cswitch` does the same from your terminal:
-
-```sh
-ln -s "$PWD/bin/cswitch" ~/.local/bin/cswitch   # install
-
-cswitch list                 # show your profiles
-cswitch code personal        # Claude Code as Personal
-cswitch desktop work         # Claude Desktop as Work
-cswitch new side-project     # make a new profile
-cswitch remove side-project  # remove a profile (keeps its folders)
-```
-
 ## How it works
 
 Each profile is a pair of folders: one for Claude Code and one for Claude Desktop. Each profile signs in on its own and keeps its own settings and history.
@@ -54,7 +40,7 @@ Each profile is a pair of folders: one for Claude Code and one for Claude Deskto
 - Claude Code runs with `CLAUDE_CONFIG_DIR` set to the profile's folder.
 - Claude Desktop opens with `--user-data-dir` set to the profile's folder.
 
-Profiles are saved in `~/.config/claude-switch/profiles.tsv`, shared by the app and `cswitch`.
+Profiles are saved in `~/.config/claude-switch/profiles.tsv`.
 
 ## License
 

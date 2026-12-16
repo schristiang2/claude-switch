@@ -2,12 +2,11 @@ import AppKit
 import Observation
 import SwiftUI
 
-// Profiles live in ~/.config/claude-switch/profiles.tsv, shared with the
-// `cswitch` command-line tool. One profile per line:
+// Profiles live in ~/.config/claude-switch/profiles.tsv, one per line:
 //
 //   name <TAB> Claude Code folder <TAB> Claude Desktop folder [<TAB> color]
 //
-// The color column is optional (cswitch ignores it): a preset name such as
+// The color column is optional: a preset name such as
 // "ocean", or a hex color such as "#FF6A00".
 
 enum ProfileColor: String, CaseIterable, Identifiable {
