@@ -57,7 +57,9 @@ enum Launcher {
         # Written by Claude Switch: opens Claude Code as "\(profile.name)".
         printf '\\033]0;Claude Code · %s\\007' \(shellQuote(profile.name))
         \(configLine(for: profile.codeDir))
-        cd "$HOME"
+        # Start in the profile's folder (made if missing), or home as a fallback.
+        mkdir -p \(shellQuote(profile.startDir)) 2>/dev/null
+        cd \(shellQuote(profile.startDir)) 2>/dev/null || cd "$HOME"
         # A login shell, so PATH includes wherever claude is installed.
         "${SHELL:-/bin/zsh}" -l -c claude
         exec "${SHELL:-/bin/zsh}" -l

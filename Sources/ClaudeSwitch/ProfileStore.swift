@@ -4,10 +4,10 @@ import SwiftUI
 
 // Profiles live in ~/.config/claude-switch/profiles.tsv, one per line:
 //
-//   name <TAB> Claude Code folder <TAB> Claude Desktop folder [<TAB> color]
+//   name <TAB> Claude Code folder <TAB> Claude Desktop folder [<TAB> color [<TAB> start folder]]
 //
-// The color column is optional: a preset name such as
-// "ocean", or a hex color such as "#FF6A00".
+// Color is a preset name such as "ocean", or a hex color such as "#FF6A00".
+// Start folder is where Claude Code opens (default ~/Developer).
 
 enum ProfileColor: String, CaseIterable, Identifiable {
     case ocean, ink, ember, moss, grape, sand
@@ -36,6 +36,9 @@ struct Profile: Identifiable, Hashable {
     /// Absolute paths.
     var codeDir: String
     var desktopDir: String
+    /// Where Claude Code starts. Not the home folder: Claude Code asks to
+    /// trust the home folder on every launch, but remembers other folders.
+    var startDir: String = ProfileStore.defaultStartDir
 
     var tint: Color { customColor ?? color.color }
 
@@ -66,6 +69,7 @@ final class ProfileStore {
     static let profilesFile = configDir.appendingPathComponent("profiles.tsv")
     static let home = FileManager.default.homeDirectoryForCurrentUser.path
     static let defaultDesktopDir = home + "/Library/Application Support/Claude"
+    static let defaultStartDir = home + "/Developer"
 
     /// Saved to profiles.tsv on every change (add, edit, reorder, delete).
     var profiles: [Profile] = [] {
@@ -121,18 +125,22 @@ final class ProfileStore {
                     profile.customColor = custom
                 }
             }
+            if cols.count > 4, !cols[4].isEmpty {
+                profile.startDir = expand(cols[4])
+            }
             result.append(profile)
         }
         return result
     }
 
     private func save() {
-        var lines = ["# name\tclaude code config folder\tclaude desktop data folder\tcolor"]
+        var lines = ["# name\tclaude code config folder\tclaude desktop data folder\tcolor\tstart folder"]
         for p in profiles {
             let color = p.customColor.flatMap(\.hex) ?? p.color.rawValue
             let clean = { (s: String) in s.replacingOccurrences(of: "\t", with: " ")
                 .replacingOccurrences(of: "\n", with: " ") }
-            lines.append([clean(p.name), clean(p.codeDir), clean(p.desktopDir), color].joined(separator: "\t"))
+            lines.append([clean(p.name), clean(p.codeDir), clean(p.desktopDir), color, clean(p.startDir)]
+                .joined(separator: "\t"))
         }
         do {
             try FileManager.default.createDirectory(at: Self.configDir, withIntermediateDirectories: true)

@@ -261,6 +261,7 @@ private struct ProfileEditor: View {
 
                 FolderRow(title: "Claude Code folder", path: $profile.codeDir)
                 FolderRow(title: "Claude Desktop folder", path: $profile.desktopDir)
+                FolderRow(title: "Claude Code starts in", path: $profile.startDir)
             }
             .formStyle(.grouped)
             .scrollDisabled(true)
