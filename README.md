@@ -1,48 +1,59 @@
-# Claude Switch
+# Claude Switch 🔄
 
-A free, open-source menu bar app for running Claude Code and Claude Desktop
-with separate profiles (for example, Work and Personal accounts side by side).
+A menu bar tool for switching between Claude accounts on macOS.
 
-Not affiliated with or endorsed by Anthropic.
+Keep separate profiles, like Work and Personal, and open Claude Code or Claude Desktop as either one with a single click.
 
-> **Status:** early. A small personal tool, shared in case it's useful.
+Free and open source. Not affiliated with Anthropic.
 
-## Menu bar app
+## Requirements
 
-- One row per profile, with two buttons:
-  - `>_` opens Claude Code for that profile in your terminal
-  - the Claude icon opens Claude Desktop on that profile
-- **Open Claude Switch** opens a small settings window: profiles, your
-  terminal app, and open at login.
+- macOS 14 or later
+- Claude Desktop and/or Claude Code
 
-Requires macOS 14 or later. Uses Liquid Glass on macOS 26 and later.
+## Install
 
 ```sh
-swift run                 # run from source
-scripts/build-app.sh      # build dist/Claude Switch.app
+git clone https://github.com/<your-username>/claude-switch.git
+cd claude-switch
+scripts/build-app.sh --install
 ```
 
-## Command line: `cswitch`
+This builds the app and copies it to your Applications folder.
+
+If you download a ready-made copy of the app instead, macOS may say it can't verify it, because the app isn't signed with a paid Apple developer account. Go to **System Settings → Privacy & Security** and click **Open Anyway**. You only need to do this once.
+
+## Use
+
+1. Open **Claude Switch**. It looks for Claude profiles already on your Mac and offers to add them.
+2. Click 🔄 in the menu bar.
+3. Next to a profile, click `>_` for Claude Code or the Claude icon for Claude Desktop.
+
+Click **Open Claude Switch** to add profiles, pick your terminal app, or turn on open at login.
+
+## Command line (optional)
+
+`cswitch` does the same from your terminal:
 
 ```sh
-cswitch list                    # show profiles
-cswitch code <profile> [args]   # Claude Code on that profile
-cswitch desktop <profile>       # Claude Desktop on that profile
-cswitch new <profile>           # create a profile
-cswitch remove <profile>        # remove a profile (keeps its folders)
+ln -s "$PWD/bin/cswitch" ~/.local/bin/cswitch   # install
+
+cswitch list                 # show your profiles
+cswitch code personal        # Claude Code as Personal
+cswitch desktop work         # Claude Desktop as Work
+cswitch new side-project     # make a new profile
+cswitch remove side-project  # remove a profile (keeps its folders)
 ```
 
-Install: `ln -s "$PWD/bin/cswitch" ~/.local/bin/cswitch`
+## How it works
 
-## How profiles work
-
-Profiles live in `~/.config/claude-switch/profiles.tsv`, one per line:
-
-```
-name<TAB>Claude Code config folder<TAB>Claude Desktop data folder
-```
+Each profile is a pair of folders: one for Claude Code and one for Claude Desktop. Each profile signs in on its own and keeps its own settings and history.
 
 - Claude Code runs with `CLAUDE_CONFIG_DIR` set to the profile's folder.
-- Claude Desktop is opened with `--user-data-dir` set to the profile's folder.
+- Claude Desktop opens with `--user-data-dir` set to the profile's folder.
 
-Each profile signs in separately and keeps its own settings and history.
+Profiles are saved in `~/.config/claude-switch/profiles.tsv`, shared by the app and `cswitch`.
+
+## License
+
+MIT
