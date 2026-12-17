@@ -16,7 +16,7 @@ Free and open source. Not affiliated with Anthropic.
 ## Install
 
 ```sh
-git clone https://github.com/<your-username>/claude-switch.git
+git clone https://github.com/schristiang2/claude-switch.git
 cd claude-switch
 scripts/build-app.sh --install
 ```
