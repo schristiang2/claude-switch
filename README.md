@@ -8,6 +8,8 @@ Keep separate profiles, like Work and Personal, and open either one with a singl
 
 Free and open source. Not affiliated with Anthropic.
 
+<img src="docs/menu.png" width="385" alt="The Claude Switch menu: Work and Personal profiles, each with a terminal button and a Claude button, and an Open Claude Switch button below">
+
 ## Requirements
 
 - macOS 14 or later
@@ -32,6 +34,8 @@ If you download a ready-made copy of the app instead, macOS may say it can't ver
 3. Next to a profile, click `>_` for Claude Code or the Claude icon for Claude Desktop.
 
 Click **Open Claude Switch** to add profiles, pick your terminal app, or turn on open at login.
+
+<img src="docs/settings.png" width="460" alt="The Claude Switch settings window: profiles, terminal picker, open at login, feedback and quit">
 
 ## How it works
 
